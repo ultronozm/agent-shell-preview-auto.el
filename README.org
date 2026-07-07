@@ -2,12 +2,11 @@
 
 Live AUCTeX previews for the editable prompt in =agent-shell= buffers.
 
-This package is intentionally just glue:
+This package is just glue:
 
 - =preview-auto= renders TeX while you are editing the live prompt.
-- Submitted prompts have those live preview overlays cleared.
-- Final transcript rendering can be handled by another package, such as
-  =agent-shell-math-renderer=.
+- Submitted prompts and agent responses can be handled by the package
+  [[https://github.com/alberti42/agent-shell-math-renderer][agent-shell-math-renderer]].
 
 * Setup
 
@@ -25,7 +24,9 @@ For a local/private checkout:
 
 =agent-shell-preview-auto-TeX-master= should name a TeX file usable by
 AUCTeX preview.  It may also be a function called in each =agent-shell=
-buffer; the function can set =TeX-master= itself or return a file name.
+buffer; the function can set =TeX-master= itself or return a file name.  If
+the file is not available when the mode starts, =preview-auto-mode= is
+enabled once the file appears.
 
 * Notes
 
