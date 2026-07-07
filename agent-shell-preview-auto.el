@@ -1,0 +1,271 @@
+;;; agent-shell-preview-auto.el --- Live AUCTeX previews in agent-shell prompts -*- lexical-binding: t -*-
+
+;; Copyright (C) 2026 Paul Nelson
+
+;; Author: Paul Nelson
+;; Version: 0.1
+;; Package-Requires: ((emacs "29.1") (preview-auto "0"))
+;; Keywords: tools, tex
+;; URL: https://github.com/ultronozm/agent-shell-preview-auto
+
+;;; Commentary:
+
+;; This package connects `agent-shell' prompt buffers to `preview-auto'.
+;; It previews only the live, editable prompt body.  Once a prompt is
+;; submitted, the AUCTeX preview overlays are cleared so transcript
+;; rendering can be handled by another renderer, such as
+;; agent-shell-math-renderer.
+
+;;; Code:
+
+(require 'cl-lib)
+(require 'comint)
+(require 'preview-auto)
+
+(defvar TeX-master)
+(defvar preview-protect-point)
+
+(declare-function agent-shell-subscribe-to "agent-shell" (&rest args))
+(declare-function agent-shell-unsubscribe "agent-shell" (&rest args))
+(declare-function agent-shell--live-input-prompt-p "agent-shell"
+                  (prompt))
+(declare-function preview-clearout "preview" (beg end))
+
+(defgroup agent-shell-preview-auto nil
+  "Live `preview-auto' previews for editable `agent-shell' prompts."
+  :group 'agent-shell
+  :prefix "agent-shell-preview-auto-")
+
+(defcustom agent-shell-preview-auto-TeX-master nil
+  "Value used for buffer-local `TeX-master' in agent-shell buffers.
+When nil, leave `TeX-master' alone.  When a string, set
+`TeX-master' to that file name before enabling `preview-auto-mode'.
+When a function, call it with no arguments in the agent-shell buffer;
+the function may set `TeX-master' itself or return a string to use."
+  :type '(choice (const :tag "Leave TeX-master unchanged" nil)
+                 file
+                 function)
+  :group 'agent-shell-preview-auto)
+
+(defcustom agent-shell-preview-auto-clear-on-submit t
+  "Whether to clear live AUCTeX previews when a prompt is submitted.
+This prevents live prompt previews from lingering in transcript text."
+  :type 'boolean
+  :group 'agent-shell-preview-auto)
+
+(defcustom agent-shell-preview-auto-disable-syntax-propertize t
+  "Whether to disable `syntax-propertize-function' in prompt buffers.
+This avoids AUCTeX/font-latex syntax-propertization complaints under
+the temporary narrowing used by preview machinery.  The old local value
+is restored when `agent-shell-preview-auto-mode' is disabled."
+  :type 'boolean
+  :group 'agent-shell-preview-auto)
+
+(defcustom agent-shell-preview-auto-auto-enable-preview-auto t
+  "Whether `agent-shell-preview-auto-mode' should enable `preview-auto-mode'."
+  :type 'boolean
+  :group 'agent-shell-preview-auto)
+
+(defcustom agent-shell-preview-auto-prompt-bounds-function
+  #'agent-shell-preview-auto-live-input-bounds
+  "Function returning the live prompt bounds to preview.
+The function is called with no arguments in an `agent-shell-mode' buffer.
+It should return nil or a cons cell (BEG . END)."
+  :type 'function
+  :group 'agent-shell-preview-auto)
+
+(defvar-local agent-shell-preview-auto--input-subscription nil)
+(defvar-local agent-shell-preview-auto--enabled-preview-auto nil)
+(defvar-local agent-shell-preview-auto--saved-preview-auto-bounds-function nil)
+(defvar-local agent-shell-preview-auto--had-preview-auto-bounds-function nil)
+(defvar-local agent-shell-preview-auto--saved-syntax-propertize-function nil)
+(defvar-local agent-shell-preview-auto--had-syntax-propertize-function nil)
+(defvar-local agent-shell-preview-auto--saved-preview-protect-point nil)
+(defvar-local agent-shell-preview-auto--had-preview-protect-point nil)
+(defvar-local agent-shell-preview-auto--saved-TeX-master nil)
+(defvar-local agent-shell-preview-auto--had-TeX-master nil)
+(defvar agent-shell-preview-auto-mode)
+
+(defun agent-shell-preview-auto--live-prompt-p (prompt)
+  "Return non-nil when PROMPT appears to be the live input prompt."
+  (if (fboundp 'agent-shell--live-input-prompt-p)
+      (agent-shell--live-input-prompt-p prompt)
+    (let ((end (marker-position (cdr prompt))))
+      (or (= end (point-max))
+          (not (text-property-any end (point-max) 'field 'output))))))
+
+;;;###autoload
+(defun agent-shell-preview-auto-live-input-bounds ()
+  "Return the editable agent-shell prompt body bounds, or nil."
+  (when (and (derived-mode-p 'agent-shell-mode)
+             (boundp 'comint-last-prompt)
+             (consp comint-last-prompt)
+             (markerp (cdr comint-last-prompt))
+             (agent-shell-preview-auto--live-prompt-p comint-last-prompt))
+    (let ((beg (marker-position (cdr comint-last-prompt)))
+          (end (point-max)))
+      (when (and (< beg end)
+                 (<= beg (point))
+                 (<= (point) end))
+        (cons beg end)))))
+
+(defun agent-shell-preview-auto--bounds ()
+  "Return bounds where `preview-auto' may preview in the current buffer."
+  (when agent-shell-preview-auto-prompt-bounds-function
+    (funcall agent-shell-preview-auto-prompt-bounds-function)))
+
+(defun agent-shell-preview-auto--save-local (symbol saved-symbol had-symbol)
+  "Save SYMBOL's local state in SAVED-SYMBOL and HAD-SYMBOL."
+  (set had-symbol (local-variable-p symbol))
+  (set saved-symbol (and (local-variable-p symbol)
+                         (symbol-value symbol))))
+
+(defun agent-shell-preview-auto--restore-local (symbol saved-symbol had-symbol)
+  "Restore SYMBOL's local state from SAVED-SYMBOL and HAD-SYMBOL."
+  (if (symbol-value had-symbol)
+      (set (make-local-variable symbol) (symbol-value saved-symbol))
+    (kill-local-variable symbol)))
+
+(defun agent-shell-preview-auto--apply-TeX-master ()
+  "Apply `agent-shell-preview-auto-TeX-master' in the current buffer."
+  (pcase agent-shell-preview-auto-TeX-master
+    ('nil nil)
+    ((pred stringp)
+     (setq-local TeX-master agent-shell-preview-auto-TeX-master))
+    ((pred functionp)
+     (let ((value (funcall agent-shell-preview-auto-TeX-master)))
+       (when (stringp value)
+         (setq-local TeX-master value))))
+    (_
+     (user-error "Invalid agent-shell-preview-auto-TeX-master: %S"
+                 agent-shell-preview-auto-TeX-master))))
+
+(defun agent-shell-preview-auto--TeX-master-ready-p ()
+  "Return non-nil when `TeX-master' names an existing file."
+  (and (boundp 'TeX-master)
+       (stringp TeX-master)
+       (file-exists-p TeX-master)))
+
+(defun agent-shell-preview-auto--clear-submitted-prompt (_event)
+  "Remove live preview overlays from the just-submitted prompt."
+  (when (and agent-shell-preview-auto-clear-on-submit
+             (bound-and-true-p preview-auto-mode))
+    (let ((beg (and (boundp 'comint-last-input-start)
+                    (marker-position comint-last-input-start)))
+          (end (and (boundp 'comint-last-input-end)
+                    (marker-position comint-last-input-end)))
+          (buffer (current-buffer)))
+      (when (and beg end (< beg end))
+        (run-at-time
+         0 nil
+         (lambda (buf start finish)
+           (when (buffer-live-p buf)
+             (with-current-buffer buf
+               (when (fboundp 'preview-clearout)
+                 (preview-clearout start finish)))))
+         buffer beg end)))))
+
+(defun agent-shell-preview-auto--subscribe ()
+  "Subscribe current buffer to prompt submission events."
+  (when (and agent-shell-preview-auto-clear-on-submit
+             (fboundp 'agent-shell-subscribe-to)
+             (null agent-shell-preview-auto--input-subscription))
+    (setq-local agent-shell-preview-auto--input-subscription
+                (agent-shell-subscribe-to
+                 :shell-buffer (current-buffer)
+                 :event 'input-submitted
+                 :on-event #'agent-shell-preview-auto--clear-submitted-prompt))))
+
+(defun agent-shell-preview-auto--unsubscribe ()
+  "Remove current buffer's prompt submission subscription."
+  (when agent-shell-preview-auto--input-subscription
+    (when (fboundp 'agent-shell-unsubscribe)
+      (ignore-errors
+        (agent-shell-unsubscribe
+         :subscription agent-shell-preview-auto--input-subscription)))
+    (setq agent-shell-preview-auto--input-subscription nil)))
+
+(defun agent-shell-preview-auto--cleanup-buffer ()
+  "Disable `agent-shell-preview-auto-mode' before killing the buffer."
+  (when agent-shell-preview-auto-mode
+    (agent-shell-preview-auto-mode -1)))
+
+;;;###autoload
+(define-minor-mode agent-shell-preview-auto-mode
+  "Preview TeX snippets only in the live editable agent-shell prompt."
+  :lighter " PrvPrompt"
+  :group 'agent-shell-preview-auto
+  (if agent-shell-preview-auto-mode
+      (progn
+        (unless (derived-mode-p 'agent-shell-mode)
+          (setq agent-shell-preview-auto-mode nil)
+          (user-error "Not in an agent-shell buffer"))
+        (agent-shell-preview-auto--save-local
+         'preview-auto-bounds-function
+         'agent-shell-preview-auto--saved-preview-auto-bounds-function
+         'agent-shell-preview-auto--had-preview-auto-bounds-function)
+        (agent-shell-preview-auto--save-local
+         'syntax-propertize-function
+         'agent-shell-preview-auto--saved-syntax-propertize-function
+         'agent-shell-preview-auto--had-syntax-propertize-function)
+        (agent-shell-preview-auto--save-local
+         'preview-protect-point
+         'agent-shell-preview-auto--saved-preview-protect-point
+         'agent-shell-preview-auto--had-preview-protect-point)
+        (agent-shell-preview-auto--save-local
+         'TeX-master
+         'agent-shell-preview-auto--saved-TeX-master
+         'agent-shell-preview-auto--had-TeX-master)
+        (agent-shell-preview-auto--apply-TeX-master)
+        (setq-local preview-auto-bounds-function
+                    #'agent-shell-preview-auto--bounds)
+        (when agent-shell-preview-auto-disable-syntax-propertize
+          (setq-local syntax-propertize-function nil))
+        (with-suppressed-warnings ((obsolete preview-protect-point))
+          (setq-local preview-protect-point t))
+        (when (and agent-shell-preview-auto-auto-enable-preview-auto
+                   (agent-shell-preview-auto--TeX-master-ready-p)
+                   (not (bound-and-true-p preview-auto-mode)))
+          (preview-auto-mode 1)
+          (setq agent-shell-preview-auto--enabled-preview-auto t))
+        (agent-shell-preview-auto--subscribe)
+        (add-hook 'kill-buffer-hook
+                  #'agent-shell-preview-auto--cleanup-buffer nil t))
+    (remove-hook 'kill-buffer-hook
+                 #'agent-shell-preview-auto--cleanup-buffer t)
+    (agent-shell-preview-auto--unsubscribe)
+    (when (and agent-shell-preview-auto--enabled-preview-auto
+               (bound-and-true-p preview-auto-mode))
+      (preview-auto-mode -1))
+    (setq agent-shell-preview-auto--enabled-preview-auto nil)
+    (agent-shell-preview-auto--restore-local
+     'preview-auto-bounds-function
+     'agent-shell-preview-auto--saved-preview-auto-bounds-function
+     'agent-shell-preview-auto--had-preview-auto-bounds-function)
+    (agent-shell-preview-auto--restore-local
+     'syntax-propertize-function
+     'agent-shell-preview-auto--saved-syntax-propertize-function
+     'agent-shell-preview-auto--had-syntax-propertize-function)
+    (agent-shell-preview-auto--restore-local
+     'preview-protect-point
+     'agent-shell-preview-auto--saved-preview-protect-point
+     'agent-shell-preview-auto--had-preview-protect-point)
+    (agent-shell-preview-auto--restore-local
+     'TeX-master
+     'agent-shell-preview-auto--saved-TeX-master
+     'agent-shell-preview-auto--had-TeX-master)))
+
+(defun agent-shell-preview-auto--maybe-enable ()
+  "Enable `agent-shell-preview-auto-mode' in agent-shell buffers."
+  (when (derived-mode-p 'agent-shell-mode)
+    (agent-shell-preview-auto-mode 1)))
+
+;;;###autoload
+(define-globalized-minor-mode global-agent-shell-preview-auto-mode
+  agent-shell-preview-auto-mode
+  agent-shell-preview-auto--maybe-enable
+  :group 'agent-shell-preview-auto)
+
+(provide 'agent-shell-preview-auto)
+
+;;; agent-shell-preview-auto.el ends here

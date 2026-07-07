@@ -1,0 +1,36 @@
+#+title: agent-shell-preview-auto
+
+Live AUCTeX previews for the editable prompt in =agent-shell= buffers.
+
+This package is intentionally just glue:
+
+- =preview-auto= renders TeX while you are editing the live prompt.
+- Submitted prompts have those live preview overlays cleared.
+- Final transcript rendering can be handled by another package, such as
+  =agent-shell-math-renderer=.
+
+* Setup
+
+For a local/private checkout:
+
+#+begin_src emacs-lisp
+(use-package agent-shell-preview-auto
+  :load-path "~/.emacs.d/elpaca/repos/agent-shell-preview-auto"
+  :after (agent-shell preview-auto)
+  :custom
+  (agent-shell-preview-auto-TeX-master my-preview-master)
+  :config
+  (global-agent-shell-preview-auto-mode 1))
+#+end_src
+
+=agent-shell-preview-auto-TeX-master= should name a TeX file usable by
+AUCTeX preview.  It may also be a function called in each =agent-shell=
+buffer; the function can set =TeX-master= itself or return a file name.
+
+* Notes
+
+The package sets =preview-auto-bounds-function= buffer-locally, so automatic
+previewing is restricted to the live editable prompt.  It also keeps
+=preview-protect-point= enabled and disables =syntax-propertize-function=
+locally in =agent-shell= buffers to avoid AUCTeX syntax-propertization
+complaints while preview machinery narrows the buffer.
