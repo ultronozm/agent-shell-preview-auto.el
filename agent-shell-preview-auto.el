@@ -78,7 +78,7 @@ is restored when `agent-shell-preview-auto-mode' is disabled."
   :type 'boolean
   :group 'agent-shell-preview-auto)
 
-(defcustom agent-shell-preview-auto-auto-enable-preview-auto t
+(defcustom agent-shell-preview-auto-enable-preview-auto t
   "Whether `agent-shell-preview-auto-mode' should enable `preview-auto-mode'."
   :type 'boolean
   :group 'agent-shell-preview-auto)
@@ -167,7 +167,7 @@ previewing focused on the prompt currently being edited."
                  #'agent-shell-preview-auto--maybe-enable-preview-auto
                  t))
    ((and agent-shell-preview-auto-mode
-         agent-shell-preview-auto-auto-enable-preview-auto)
+         agent-shell-preview-auto-enable-preview-auto)
     (when (agent-shell-preview-auto--TeX-master-ready-p)
       (preview-auto-mode 1)
       (setq agent-shell-preview-auto--enabled-preview-auto t)
@@ -266,7 +266,7 @@ previewing focused on the prompt currently being edited."
             (setq-local preview-protect-point t))
           (setq agent-shell-preview-auto--applied t))
         (agent-shell-preview-auto--maybe-enable-preview-auto)
-        (when (and agent-shell-preview-auto-auto-enable-preview-auto
+        (when (and agent-shell-preview-auto-enable-preview-auto
                    (not (bound-and-true-p preview-auto-mode)))
           (add-hook 'post-command-hook
                     #'agent-shell-preview-auto--maybe-enable-preview-auto

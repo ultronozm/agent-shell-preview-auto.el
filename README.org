@@ -60,7 +60,7 @@ enabled once the file appears.
   =syntax-propertize-function= locally in =agent-shell= buffers to avoid
   AUCTeX syntax-propertization complaints while preview machinery narrows the
   buffer.
-- =agent-shell-preview-auto-auto-enable-preview-auto= controls whether this
+- =agent-shell-preview-auto-enable-preview-auto= controls whether this
   mode enables =preview-auto-mode= automatically.
 - =agent-shell-preview-auto-prompt-bounds-function= returns the prompt bounds
   where automatic previews are allowed.
