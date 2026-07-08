@@ -3,7 +3,7 @@
 ;; Copyright (C) 2026  Paul D. Nelson
 
 ;; Author: Paul D. Nelson <ultrono@gmail.com>
-;; Version: 0.1
+;; Version: 0.1.0
 ;; Package-Requires: ((emacs "29.3") (agent-shell "0.57.3") (preview-auto "0.5.0"))
 ;; Keywords: tools, tex
 ;; URL: https://github.com/ultronozm/agent-shell-preview-auto
@@ -260,8 +260,8 @@ previewing focused on the prompt currently being edited."
                       #'agent-shell-preview-auto--bounds)
           (when agent-shell-preview-auto-disable-syntax-propertize
             (setq-local syntax-propertize-function nil))
-          ;; AUCTeX 14.2 marks this obsolete, but live previewing still
-          ;; benefits from keeping the point-visible behavior enabled.
+          ;; Some AUCTeX versions mark this obsolete, but live previewing
+          ;; still benefits from keeping the point-visible behavior enabled.
           (with-suppressed-warnings ((obsolete preview-protect-point))
             (setq-local preview-protect-point t))
           (setq agent-shell-preview-auto--applied t))

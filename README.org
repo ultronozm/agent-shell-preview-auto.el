@@ -2,19 +2,31 @@
 
 Live AUCTeX previews for the editable prompt in =agent-shell= buffers.
 
-This (work-in-progress) package is just glue: it points =preview-auto= at the live prompt so
-TeX is rendered while you type.  Once a prompt is submitted, its live
-previews are cleared, leaving submitted prompts and agent responses to a
-transcript renderer such as
+=agent-shell-preview-auto= is glue between =agent-shell= and
+=preview-auto=.  It points =preview-auto= at the live prompt region, so TeX
+is rendered while you type without scanning the rest of the transcript.
+When a prompt is submitted, its live AUCTeX previews are cleared; submitted
+prompts and agent responses can then be rendered by a transcript renderer
+such as
 [[https://github.com/alberti42/agent-shell-math-renderer][agent-shell-math-renderer]].
 
-* Setup
+* Requirements
 
-For a local/private checkout:
+- Emacs 29.3 or newer
+- =agent-shell= 0.57.3 or newer
+- =preview-auto= 0.5.0 or newer
+- AUCTeX and a working TeX setup suitable for AUCTeX previews
+
+* Installation
+
+With =use-package= and =:vc= on Emacs versions that support it:
 
 #+begin_src emacs-lisp
+(use-package preview-auto
+  :vc (:url "https://github.com/ultronozm/preview-auto.el" :rev :newest))
+
 (use-package agent-shell-preview-auto
-  :load-path "~/.emacs.d/elpaca/repos/agent-shell-preview-auto"
+  :vc (:url "https://github.com/ultronozm/agent-shell-preview-auto" :rev :newest)
   :after (agent-shell preview-auto)
   :custom
   (agent-shell-preview-auto-TeX-master "~/tex/preview-master.tex")
@@ -22,19 +34,56 @@ For a local/private checkout:
   (global-agent-shell-preview-auto-mode 1))
 #+end_src
 
+Without =use-package :vc=, you can install both packages directly:
+
+#+begin_src emacs-lisp
+(package-vc-install "https://github.com/ultronozm/preview-auto.el")
+(package-vc-install "https://github.com/ultronozm/agent-shell-preview-auto")
+#+end_src
+
+The mode can also be enabled per buffer with
+=M-x agent-shell-preview-auto-mode= instead of the global mode.
+
 =agent-shell-preview-auto-TeX-master= should name a TeX file usable by
 AUCTeX preview.  It may also be a function called in each =agent-shell=
 buffer; the function can set =TeX-master= itself or return a file name.  If
 the file is not available when the mode starts, =preview-auto-mode= is
 enabled once the file appears.
 
-Other options are available through =M-x customize-group RET
-agent-shell-preview-auto RET=.
+* Options
+
+- =agent-shell-preview-auto-TeX-master= controls the buffer-local
+  =TeX-master= used before enabling =preview-auto-mode=.
+- =agent-shell-preview-auto-clear-on-submit= clears live prompt previews
+  when a prompt is submitted.
+- =agent-shell-preview-auto-disable-syntax-propertize= disables
+  =syntax-propertize-function= locally in =agent-shell= buffers to avoid
+  AUCTeX syntax-propertization complaints while preview machinery narrows the
+  buffer.
+- =agent-shell-preview-auto-auto-enable-preview-auto= controls whether this
+  mode enables =preview-auto-mode= automatically.
+- =agent-shell-preview-auto-prompt-bounds-function= returns the prompt bounds
+  where automatic previews are allowed.
+
+All options are available through:
+
+#+begin_example
+M-x customize-group RET agent-shell-preview-auto RET
+#+end_example
 
 * Notes
 
-The package sets =preview-auto-bounds-function= buffer-locally, so automatic
-previewing is restricted to the live editable prompt.  It also keeps
-=preview-protect-point= enabled and disables =syntax-propertize-function=
-locally in =agent-shell= buffers to avoid AUCTeX syntax-propertization
-complaints while preview machinery narrows the buffer.
+This package sets =preview-auto-bounds-function= buffer-locally, so
+automatic previewing is restricted to the live editable prompt.  It also
+keeps =preview-protect-point= enabled so previews near point stay visible
+while you type.
+
+Prompt detection currently uses agent-shell's private
+=agent-shell--live-input-prompt-p= predicate.  The package pins its
+=agent-shell= dependency to a version where that helper is present; if
+=agent-shell= grows a public prompt-bounds API, this package should switch
+to it.
+
+* License
+
+GPL-3.0-or-later; see the package header.
