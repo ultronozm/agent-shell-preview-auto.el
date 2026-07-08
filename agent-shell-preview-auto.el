@@ -1,12 +1,25 @@
 ;;; agent-shell-preview-auto.el --- Live AUCTeX previews in agent-shell prompts -*- lexical-binding: t -*-
 
-;; Copyright (C) 2026 Paul Nelson
+;; Copyright (C) 2026  Paul D. Nelson
 
-;; Author: Paul Nelson
+;; Author: Paul D. Nelson <ultrono@gmail.com>
 ;; Version: 0.1
 ;; Package-Requires: ((emacs "29.3") (agent-shell "0.57.3") (preview-auto "0.4.2"))
 ;; Keywords: tools, tex
 ;; URL: https://github.com/ultronozm/agent-shell-preview-auto
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
 

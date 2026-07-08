@@ -2,11 +2,11 @@
 
 Live AUCTeX previews for the editable prompt in =agent-shell= buffers.
 
-This package is just glue:
-
-- =preview-auto= renders TeX while you are editing the live prompt.
-- Submitted prompts and agent responses can be handled by the package
-  [[https://github.com/alberti42/agent-shell-math-renderer][agent-shell-math-renderer]].
+This package is just glue: it points =preview-auto= at the live prompt so
+TeX is rendered while you type.  Once a prompt is submitted, its live
+previews are cleared, leaving submitted prompts and agent responses to a
+transcript renderer such as
+[[https://github.com/alberti42/agent-shell-math-renderer][agent-shell-math-renderer]].
 
 * Setup
 
@@ -17,7 +17,7 @@ For a local/private checkout:
   :load-path "~/.emacs.d/elpaca/repos/agent-shell-preview-auto"
   :after (agent-shell preview-auto)
   :custom
-  (agent-shell-preview-auto-TeX-master my-preview-master)
+  (agent-shell-preview-auto-TeX-master "~/tex/preview-master.tex")
   :config
   (global-agent-shell-preview-auto-mode 1))
 #+end_src
