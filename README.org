@@ -28,6 +28,9 @@ buffer; the function can set =TeX-master= itself or return a file name.  If
 the file is not available when the mode starts, =preview-auto-mode= is
 enabled once the file appears.
 
+Other options are available through =M-x customize-group RET
+agent-shell-preview-auto RET=.
+
 * Notes
 
 The package sets =preview-auto-bounds-function= buffer-locally, so automatic

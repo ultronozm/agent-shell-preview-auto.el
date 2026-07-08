@@ -4,7 +4,7 @@
 
 ;; Author: Paul D. Nelson <ultrono@gmail.com>
 ;; Version: 0.1
-;; Package-Requires: ((emacs "29.3") (agent-shell "0.57.3") (preview-auto "0.4.2"))
+;; Package-Requires: ((emacs "29.3") (agent-shell "0.57.3") (preview-auto "0.5.0"))
 ;; Keywords: tools, tex
 ;; URL: https://github.com/ultronozm/agent-shell-preview-auto
 
@@ -28,6 +28,10 @@
 ;; Once a prompt is submitted, the AUCTeX preview overlays are cleared
 ;; so transcript rendering can be handled by another renderer, such as
 ;; `agent-shell-math-renderer'.
+;;
+;; Prompt detection currently uses agent-shell's private
+;; `agent-shell--live-input-prompt-p' predicate.  This package requires
+;; agent-shell 0.57.3 or newer, where that helper is present.
 
 ;;; Code:
 
@@ -37,11 +41,12 @@
 (defvar TeX-master)
 (defvar preview-protect-point)
 
-(declare-function agent-shell-subscribe-to "agent-shell" (&rest args))
-(declare-function agent-shell-unsubscribe "agent-shell" (&rest args))
+(declare-function agent-shell-subscribe-to "agent-shell" t)
+(declare-function agent-shell-unsubscribe "agent-shell" t)
 (declare-function agent-shell--live-input-prompt-p "agent-shell"
                   (prompt))
-(declare-function preview-clearout "preview" (beg end))
+(declare-function preview-clearout "preview"
+                  (&optional start end timestamp exception))
 
 (defgroup agent-shell-preview-auto nil
   "Live `preview-auto' previews for editable `agent-shell' prompts."
@@ -99,22 +104,17 @@ It should return nil or a cons cell (BEG . END)."
 (defvar-local agent-shell-preview-auto--applied nil)
 (defvar agent-shell-preview-auto-mode)
 
-(defun agent-shell-preview-auto--live-prompt-p (prompt)
-  "Return non-nil when PROMPT appears to be the live input prompt."
-  (if (fboundp 'agent-shell--live-input-prompt-p)
-      (agent-shell--live-input-prompt-p prompt)
-    (let ((end (marker-position (cdr prompt))))
-      (or (= end (point-max))
-          (not (text-property-any end (point-max) 'field 'output))))))
-
 ;;;###autoload
 (defun agent-shell-preview-auto-live-input-bounds ()
-  "Return the editable agent-shell prompt body bounds, or nil."
+  "Return the editable agent-shell prompt body bounds, or nil.
+
+Return nil unless point is inside the live prompt.  This keeps automatic
+previewing focused on the prompt currently being edited."
   (when (and (derived-mode-p 'agent-shell-mode)
              (boundp 'comint-last-prompt)
              (consp comint-last-prompt)
              (markerp (cdr comint-last-prompt))
-             (agent-shell-preview-auto--live-prompt-p comint-last-prompt))
+             (agent-shell--live-input-prompt-p comint-last-prompt))
     (let ((beg (marker-position (cdr comint-last-prompt)))
           (end (point-max)))
       (when (and (< beg end)
@@ -168,7 +168,6 @@ It should return nil or a cons cell (BEG . END)."
                  t))
    ((and agent-shell-preview-auto-mode
          agent-shell-preview-auto-auto-enable-preview-auto)
-    (agent-shell-preview-auto--apply-TeX-master)
     (when (agent-shell-preview-auto--TeX-master-ready-p)
       (preview-auto-mode 1)
       (setq agent-shell-preview-auto--enabled-preview-auto t)
@@ -181,25 +180,35 @@ It should return nil or a cons cell (BEG . END)."
   (when (and agent-shell-preview-auto-clear-on-submit
              (bound-and-true-p preview-auto-mode))
     (let ((beg (and (boundp 'comint-last-input-start)
-                    (marker-position comint-last-input-start)))
+                    (markerp comint-last-input-start)
+                    (copy-marker comint-last-input-start)))
           (end (and (boundp 'comint-last-input-end)
-                    (marker-position comint-last-input-end)))
+                    (markerp comint-last-input-end)
+                    (copy-marker comint-last-input-end)))
           (buffer (current-buffer)))
-      (when (and beg end (< beg end))
+      (when (and beg end
+                 (marker-position beg)
+                 (marker-position end)
+                 (< (marker-position beg) (marker-position end)))
+        ;; Defer until agent-shell has finished its submit path.  Output is
+        ;; inserted after the input region, so marker bounds remain stable.
         (run-at-time
          0 nil
-         (lambda (buf start finish)
-           (when (buffer-live-p buf)
-             (with-current-buffer buf
-               (when (fboundp 'preview-clearout)
-                 (preview-clearout start finish)))))
+         (lambda (buf start-marker end-marker)
+           (unwind-protect
+               (when (buffer-live-p buf)
+                 (with-current-buffer buf
+                   (let ((start (marker-position start-marker))
+                         (finish (marker-position end-marker)))
+                     (when (and start finish (< start finish))
+                       (preview-clearout start finish)))))
+             (set-marker start-marker nil)
+             (set-marker end-marker nil)))
          buffer beg end)))))
 
 (defun agent-shell-preview-auto--subscribe ()
   "Subscribe current buffer to prompt submission events."
-  (when (and agent-shell-preview-auto-clear-on-submit
-             (fboundp 'agent-shell-subscribe-to)
-             (null agent-shell-preview-auto--input-subscription))
+  (when (null agent-shell-preview-auto--input-subscription)
     (setq-local agent-shell-preview-auto--input-subscription
                 (agent-shell-subscribe-to
                  :shell-buffer (current-buffer)
@@ -209,10 +218,9 @@ It should return nil or a cons cell (BEG . END)."
 (defun agent-shell-preview-auto--unsubscribe ()
   "Remove current buffer's prompt submission subscription."
   (when agent-shell-preview-auto--input-subscription
-    (when (fboundp 'agent-shell-unsubscribe)
-      (ignore-errors
-        (agent-shell-unsubscribe
-         :subscription agent-shell-preview-auto--input-subscription)))
+    (ignore-errors
+      (agent-shell-unsubscribe
+       :subscription agent-shell-preview-auto--input-subscription))
     (setq agent-shell-preview-auto--input-subscription nil)))
 
 (defun agent-shell-preview-auto--cleanup-buffer ()
