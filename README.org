@@ -2,7 +2,7 @@
 
 Live AUCTeX previews for the editable prompt in =agent-shell= buffers.
 
-This package is just glue: it points =preview-auto= at the live prompt so
+This (work-in-progress) package is just glue: it points =preview-auto= at the live prompt so
 TeX is rendered while you type.  Once a prompt is submitted, its live
 previews are cleared, leaving submitted prompts and agent responses to a
 transcript renderer such as
