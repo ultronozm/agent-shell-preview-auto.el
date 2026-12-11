@@ -56,7 +56,7 @@
 (defcustom agent-shell-preview-auto-TeX-master nil
   "Value used for buffer-local `TeX-master' in agent-shell buffers.
 When nil, leave `TeX-master' alone.  When a string, set
-`TeX-master' to that file name before enabling `preview-auto-mode'.
+`TeX-master' to that file name before enabling `preview-automatic-mode'.
 When a function, call it with no arguments in the agent-shell buffer;
 the function may set `TeX-master' itself or return a string to use."
   :type '(choice (const :tag "Leave TeX-master unchanged" nil)
@@ -79,7 +79,7 @@ is restored when `agent-shell-preview-auto-mode' is disabled."
   :group 'agent-shell-preview-auto)
 
 (defcustom agent-shell-preview-auto-enable-preview-auto t
-  "Whether `agent-shell-preview-auto-mode' should enable `preview-auto-mode'."
+  "Whether `agent-shell-preview-auto-mode' should enable `preview-automatic-mode'."
   :type 'boolean
   :group 'agent-shell-preview-auto)
 
@@ -101,6 +101,10 @@ It should return nil or a cons cell (BEG . END)."
 (defvar-local agent-shell-preview-auto--had-preview-protect-point nil)
 (defvar-local agent-shell-preview-auto--saved-TeX-master nil)
 (defvar-local agent-shell-preview-auto--had-TeX-master nil)
+(defvar-local agent-shell-preview-auto--saved-region-function nil)
+(defvar-local agent-shell-preview-auto--had-region-function nil)
+(defvar-local agent-shell-preview-auto--saved-preview-function nil)
+(defvar-local agent-shell-preview-auto--had-preview-function nil)
 (defvar-local agent-shell-preview-auto--applied nil)
 (defvar agent-shell-preview-auto-mode)
 
@@ -160,16 +164,19 @@ previewing focused on the prompt currently being edited."
        (file-exists-p TeX-master)))
 
 (defun agent-shell-preview-auto--maybe-enable-preview-auto ()
-  "Enable `preview-auto-mode' once a usable `TeX-master' is available."
+  "Enable `preview-automatic-mode' once a usable `TeX-master' is available."
   (cond
-   ((bound-and-true-p preview-auto-mode)
+   ((bound-and-true-p preview-automatic-mode)
     (remove-hook 'post-command-hook
                  #'agent-shell-preview-auto--maybe-enable-preview-auto
                  t))
    ((and agent-shell-preview-auto-mode
          agent-shell-preview-auto-enable-preview-auto)
     (when (agent-shell-preview-auto--TeX-master-ready-p)
-      (preview-auto-mode 1)
+      (when (bound-and-true-p preview-auto-mode)
+        (preview-auto-mode -1))
+      (preview-auto-prepare-buffer)
+      (preview-automatic-mode 1)
       (setq agent-shell-preview-auto--enabled-preview-auto t)
       (remove-hook 'post-command-hook
                    #'agent-shell-preview-auto--maybe-enable-preview-auto
@@ -178,7 +185,7 @@ previewing focused on the prompt currently being edited."
 (defun agent-shell-preview-auto--clear-submitted-prompt (_event)
   "Remove live preview overlays from the just-submitted prompt."
   (when (and agent-shell-preview-auto-clear-on-submit
-             (bound-and-true-p preview-auto-mode))
+             (bound-and-true-p preview-automatic-mode))
     (let ((beg (and (boundp 'comint-last-input-start)
                     (markerp comint-last-input-start)
                     (copy-marker comint-last-input-start)))
@@ -240,6 +247,14 @@ previewing focused on the prompt currently being edited."
           (user-error "Not in an agent-shell buffer"))
         (unless agent-shell-preview-auto--applied
           (agent-shell-preview-auto--save-local
+           'preview-automatic-region-function
+           'agent-shell-preview-auto--saved-region-function
+           'agent-shell-preview-auto--had-region-function)
+          (agent-shell-preview-auto--save-local
+           'preview-automatic-preview-function
+           'agent-shell-preview-auto--saved-preview-function
+           'agent-shell-preview-auto--had-preview-function)
+          (agent-shell-preview-auto--save-local
            'preview-auto-bounds-function
            'agent-shell-preview-auto--saved-preview-auto-bounds-function
            'agent-shell-preview-auto--had-preview-auto-bounds-function)
@@ -256,6 +271,8 @@ previewing focused on the prompt currently being edited."
            'agent-shell-preview-auto--saved-TeX-master
            'agent-shell-preview-auto--had-TeX-master)
           (agent-shell-preview-auto--apply-TeX-master)
+          (setq-local preview-automatic-region-function #'preview-auto-region
+                      preview-automatic-preview-function #'preview-auto-preview-region)
           (setq-local preview-auto-bounds-function
                       #'agent-shell-preview-auto--bounds)
           (when agent-shell-preview-auto-disable-syntax-propertize
@@ -267,7 +284,7 @@ previewing focused on the prompt currently being edited."
           (setq agent-shell-preview-auto--applied t))
         (agent-shell-preview-auto--maybe-enable-preview-auto)
         (when (and agent-shell-preview-auto-enable-preview-auto
-                   (not (bound-and-true-p preview-auto-mode)))
+                   (not (bound-and-true-p preview-automatic-mode)))
           (add-hook 'post-command-hook
                     #'agent-shell-preview-auto--maybe-enable-preview-auto
                     nil t))
@@ -278,13 +295,21 @@ previewing focused on the prompt currently being edited."
                  #'agent-shell-preview-auto--cleanup-buffer t)
     (agent-shell-preview-auto--unsubscribe)
     (when (and agent-shell-preview-auto--enabled-preview-auto
-               (bound-and-true-p preview-auto-mode))
-      (preview-auto-mode -1))
+               (bound-and-true-p preview-automatic-mode))
+      (preview-automatic-mode -1))
     (setq agent-shell-preview-auto--enabled-preview-auto nil)
     (remove-hook 'post-command-hook
                  #'agent-shell-preview-auto--maybe-enable-preview-auto
                  t)
     (when agent-shell-preview-auto--applied
+      (agent-shell-preview-auto--restore-local
+       'preview-automatic-region-function
+       'agent-shell-preview-auto--saved-region-function
+       'agent-shell-preview-auto--had-region-function)
+      (agent-shell-preview-auto--restore-local
+       'preview-automatic-preview-function
+       'agent-shell-preview-auto--saved-preview-function
+       'agent-shell-preview-auto--had-preview-function)
       (agent-shell-preview-auto--restore-local
        'preview-auto-bounds-function
        'agent-shell-preview-auto--saved-preview-auto-bounds-function
