@@ -3,7 +3,8 @@
 Live AUCTeX previews for the editable prompt in =agent-shell= buffers.
 
 =agent-shell-preview-auto= is glue between =agent-shell= and
-=preview-auto=.  It points =preview-auto= at the live prompt region, so TeX
+=preview-automatic-mode=, using =preview-auto= for region selection and
+rendering callbacks.  It restricts previews to the live prompt region, so TeX
 is rendered while you type without scanning the rest of the transcript.
 When a prompt is submitted, its live AUCTeX previews are cleared; submitted
 prompts and agent responses can then be rendered by a transcript renderer
@@ -15,7 +16,8 @@ such as
 - Emacs 29.3 or newer
 - =agent-shell= 0.57.3 or newer
 - =preview-auto= 0.5.0 or newer
-- AUCTeX and a working TeX setup suitable for AUCTeX previews
+- AUCTeX with =preview-automatic-region-function= and
+  =preview-automatic-preview-function=, and a working TeX setup
 
 * Installation
 
@@ -47,13 +49,13 @@ The mode can also be enabled per buffer with
 =agent-shell-preview-auto-TeX-master= should name a TeX file usable by
 AUCTeX preview.  It may also be a function called in each =agent-shell=
 buffer; the function can set =TeX-master= itself or return a file name.  If
-the file is not available when the mode starts, =preview-auto-mode= is
+the file is not available when the mode starts, =preview-automatic-mode= is
 enabled once the file appears.
 
 * Options
 
 - =agent-shell-preview-auto-TeX-master= controls the buffer-local
-  =TeX-master= used before enabling =preview-auto-mode=.
+  =TeX-master= used before enabling =preview-automatic-mode=.
 - =agent-shell-preview-auto-clear-on-submit= clears live prompt previews
   when a prompt is submitted.
 - =agent-shell-preview-auto-disable-syntax-propertize= disables
@@ -61,7 +63,7 @@ enabled once the file appears.
   AUCTeX syntax-propertization complaints while preview machinery narrows the
   buffer.
 - =agent-shell-preview-auto-enable-preview-auto= controls whether this
-  mode enables =preview-auto-mode= automatically.
+  mode enables =preview-automatic-mode= automatically.
 - =agent-shell-preview-auto-prompt-bounds-function= returns the prompt bounds
   where automatic previews are allowed.
 
